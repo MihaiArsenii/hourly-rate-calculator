@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>GestioStaff – Hourly Rate Calculator</title>
   <style>
-    :root { --bg:#0b0c0f; --card:#141720; --muted:#9aa4b2; --text:#eef2f7; --accent:#ffd54a; --line:#252b3a; }
+    :root { --bg:#0b0c0f; --card:#141720; --muted:#9aa4b2; --text:#eef2f7; --accent:#ffd54a; --accent2:#7ee787; --line:#252b3a;
+            box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--bg); }
     body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background: var(--bg); color: var(--text); }
     .wrap { max-width: 980px; margin: 28px auto; padding: 0 16px; }
     header { display:flex; gap:16px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; }
@@ -33,11 +34,15 @@
     .result { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding: 12px 0; border-top: 1px solid rgba(255,255,255,.06); }
     .result:first-of-type { border-top: 0; padding-top: 0; }
     .big { font-size: 28px; font-weight: 750; letter-spacing: .2px; }
+    .mid { font-size: 20px; font-weight: 700; }
     .money { color: var(--accent); }
+    .money2 { color: var(--accent2); }
     table { width:100%; border-collapse: collapse; margin-top: 10px; }
     th, td { text-align:left; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: 13px; }
     th { color: var(--muted); font-weight: 600; }
     td:last-child, th:last-child { text-align:right; }
+    tr.total th { color: var(--text); }
+    tr.grand th { color: var(--accent2); }
     .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top: 12px; }
     button{
       cursor:pointer; border-radius: 10px; padding: 10px 12px; border:1px solid rgba(255,255,255,.12);
@@ -45,6 +50,7 @@
     }
     button.primary{ background: rgba(255,213,74,.14); border-color: rgba(255,213,74,.35); }
     button:hover{ filter: brightness(1.05); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     details { margin-top: 12px; }
     summary { cursor:pointer; color: var(--muted); font-size: 13px; }
     .foot { margin-top: 14px; color: var(--muted); font-size: 12px; line-height: 1.45; }
@@ -58,8 +64,9 @@
         <h1>GestioStaff – Hourly Rate Calculator</h1>
         <div class="sub">
           Enter the worker pay rate (£/hour). The calculator outputs the <strong>client charge rate per hour</strong>, including
-          holiday uplift (fixed), employer NI (weekly estimate, 40h/week), employer pension (3%) and a fixed £3.50 margin.
-          <span class="pill">No VAT</span> <span class="pill">No apprenticeship levy</span> <span class="pill">5h minimum (info only)</span>
+          holiday uplift (fixed), employer NI (weekly estimate, 40h/week), employer pension (3%) and a fixed £3.50 margin,
+          shown both before and after VAT.
+          <span class="pill">VAT 20%</span> <span class="pill">No apprenticeship levy</span> <span class="pill">5h minimum (info only)</span>
         </div>
       </div>
       <div class="pill">Version: Web MVP</div>
@@ -79,7 +86,7 @@
 
         <div class="row">
           <div class="label">
-            Output: Hourly charge rate (ex VAT)
+            Output: Hourly charge rate (ex and inc VAT)
             <span class="hint">Calculated automatically based on your fixed settings</span>
           </div>
           <div><span class="pill ok" id="statusPill">Ready</span></div>
@@ -113,8 +120,13 @@
           </div>
 
           <div class="row">
-            <div class="label">Margin (£/hour)<span class="hint">Per your requirement: fixed £3.50</span></div>
+            <div class="label">Margin (£/hour)<span class="hint">Fixed £3.50</span></div>
             <div><input id="margin" type="number" min="0" step="0.01" value="3.50" /></div>
+          </div>
+
+          <div class="row">
+            <div class="label">VAT rate (%)<span class="hint">Standard UK rate: 0.20. Set to 0 if not VAT registered.</span></div>
+            <div><input id="vatRate" type="number" min="0" step="0.0001" value="0.20" /></div>
           </div>
 
           <div class="row">
@@ -126,6 +138,7 @@
         <div class="foot">
           NI is estimated using a weekly model: NI per hour = max(0, (weekly gross − weekly ST) × NI rate) ÷ hours/week.
           Actual payroll NI can differ by NI category letter and actual weekly earnings pattern.
+          VAT is added on top of the full charge rate, including the worker pay element.
         </div>
       </section>
 
@@ -138,8 +151,18 @@
         </div>
 
         <div class="result">
-          <div class="label">Estimated total for minimum 5h shift (info only)</div>
-          <div class="big" id="minShiftTotal">£0.00</div>
+          <div class="label">Client charge rate (inc VAT)</div>
+          <div class="big money2" id="chargeRateVat">£0.00/hr</div>
+        </div>
+
+        <div class="result">
+          <div class="label">Minimum 5h shift, ex VAT (info only)</div>
+          <div class="mid" id="minShiftTotal">£0.00</div>
+        </div>
+
+        <div class="result">
+          <div class="label">Minimum 5h shift, inc VAT (info only)</div>
+          <div class="mid money2" id="minShiftTotalVat">£0.00</div>
         </div>
 
         <table>
@@ -152,7 +175,9 @@
             <tr><td>Employer pension</td><td id="bPension">£0.00</td></tr>
             <tr><td>Employer NI (estimate)</td><td id="bNI">£0.00</td></tr>
             <tr><td>Margin</td><td id="bMargin">£0.00</td></tr>
-            <tr><th>Total</th><th id="bTotal">£0.00</th></tr>
+            <tr class="total"><th>Total ex VAT</th><th id="bTotal">£0.00</th></tr>
+            <tr><td id="bVatLabel">VAT (20%)</td><td id="bVat">£0.00</td></tr>
+            <tr class="grand"><th>Total inc VAT</th><th id="bTotalVat">£0.00</th></tr>
           </tbody>
         </table>
 
@@ -162,7 +187,7 @@
           <button id="resetDefaults">Reset to defaults</button>
         </div>
 
-        <div class="foot" id="quotePreview" style="margin-top:10px;"></div>
+        <div class="foot" id="quotePreview" style="margin-top:10px; white-space: pre-line;"></div>
       </section>
     </div>
   </div>
@@ -176,11 +201,14 @@
     hoursPerWeek: document.getElementById('hoursPerWeek'),
     pensionPct: document.getElementById('pensionPct'),
     margin: document.getElementById('margin'),
+    vatRate: document.getElementById('vatRate'),
     minShift: document.getElementById('minShift'),
 
     statusPill: document.getElementById('statusPill'),
     chargeRate: document.getElementById('chargeRate'),
+    chargeRateVat: document.getElementById('chargeRateVat'),
     minShiftTotal: document.getElementById('minShiftTotal'),
+    minShiftTotalVat: document.getElementById('minShiftTotalVat'),
 
     bPay: document.getElementById('bPay'),
     bHoliday: document.getElementById('bHoliday'),
@@ -188,6 +216,9 @@
     bNI: document.getElementById('bNI'),
     bMargin: document.getElementById('bMargin'),
     bTotal: document.getElementById('bTotal'),
+    bVat: document.getElementById('bVat'),
+    bVatLabel: document.getElementById('bVatLabel'),
+    bTotalVat: document.getElementById('bTotalVat'),
 
     copyQuote: document.getElementById('copyQuote'),
     copyBreakdown: document.getElementById('copyBreakdown'),
@@ -203,6 +234,7 @@
     hoursPerWeek: 40,
     pensionPct: 0.03,
     margin: 3.50,
+    vatRate: 0.20,
     minShift: 5
   };
 
@@ -216,6 +248,10 @@
     return "£" + x.toFixed(2);
   }
 
+  function pct(n) {
+    return (n * 100).toFixed(2).replace(/\.00$/, '') + "%";
+  }
+
   function calc() {
     const pay = toNum(els.payRate);
     const holidayPct = toNum(els.holidayPct);
@@ -224,6 +260,7 @@
     const hours = Math.max(1, toNum(els.hoursPerWeek));
     const pensionPct = toNum(els.pensionPct);
     const margin = toNum(els.margin);
+    const vatRate = toNum(els.vatRate);
     const minShift = Math.max(1, toNum(els.minShift));
 
     // Costs per hour
@@ -236,11 +273,17 @@
     const niPerHour = weeklyNI / hours;
 
     const total = pay + holiday + pension + niPerHour + margin;
+    const vat = total * vatRate;
+    const totalVat = total + vat;
+
     const minShiftTotal = total * minShift;
+    const minShiftTotalVat = totalVat * minShift;
 
     // Update UI
     els.chargeRate.textContent = money(total) + "/hr";
+    els.chargeRateVat.textContent = money(totalVat) + "/hr";
     els.minShiftTotal.textContent = money(minShiftTotal);
+    els.minShiftTotalVat.textContent = money(minShiftTotalVat);
 
     els.bPay.textContent = money(pay);
     els.bHoliday.textContent = money(holiday);
@@ -248,18 +291,22 @@
     els.bNI.textContent = money(niPerHour);
     els.bMargin.textContent = money(margin);
     els.bTotal.textContent = money(total);
+    els.bVatLabel.textContent = "VAT (" + pct(vatRate) + ")";
+    els.bVat.textContent = money(vat);
+    els.bTotalVat.textContent = money(totalVat);
 
     els.statusPill.textContent = "Calculated";
     els.statusPill.className = "pill ok";
 
     // Quote preview
     const quote =
-`Rate (ex VAT): ${money(total)}/hour per worker.
-Includes: holiday uplift, employer NI (weekly estimate @ ${hours}h/week), employer pension (${(pensionPct*100).toFixed(2)}%), and agency margin.
-Minimum charge: ${minShift} hours (minimum shift).`;
+`Rate: ${money(total)}/hour per worker (ex VAT) — ${money(totalVat)}/hour inc VAT at ${pct(vatRate)}.
+Includes: holiday uplift, employer NI (weekly estimate @ ${hours}h/week), employer pension (${pct(pensionPct)}), and agency margin.
+Minimum charge: ${minShift} hours per shift — ${money(minShiftTotal)} ex VAT, ${money(minShiftTotalVat)} inc VAT.`;
     els.quotePreview.textContent = quote;
 
-    return { pay, holidayPct, niRate, niSTWeekly, hours, pensionPct, margin, minShift, holiday, pension, niPerHour, total, minShiftTotal, quote };
+    return { pay, holidayPct, niRate, niSTWeekly, hours, pensionPct, margin, vatRate, minShift,
+             holiday, pension, niPerHour, total, vat, totalVat, minShiftTotal, minShiftTotalVat, quote };
   }
 
   async function copy(text) {
@@ -277,7 +324,7 @@ Minimum charge: ${minShift} hours (minimum shift).`;
   // Events
   [
     els.payRate, els.holidayPct, els.niRate, els.niSTWeekly, els.hoursPerWeek,
-    els.pensionPct, els.margin, els.minShift
+    els.pensionPct, els.margin, els.vatRate, els.minShift
   ].forEach(el => el.addEventListener('input', calc));
 
   els.copyQuote.addEventListener('click', () => {
@@ -290,12 +337,14 @@ Minimum charge: ${minShift} hours (minimum shift).`;
     const breakdown =
 `GestioStaff – Hourly Rate Breakdown
 Worker pay: ${money(r.pay)}
-Holiday uplift (${(r.holidayPct*100).toFixed(2)}%): ${money(r.holiday)}
-Employer pension (${(r.pensionPct*100).toFixed(2)}%): ${money(r.pension)}
+Holiday uplift (${pct(r.holidayPct)}): ${money(r.holiday)}
+Employer pension (${pct(r.pensionPct)}): ${money(r.pension)}
 Employer NI (weekly estimate): ${money(r.niPerHour)}
 Margin: ${money(r.margin)}
 Total charge rate (ex VAT): ${money(r.total)}/hr
-Minimum shift (${r.minShift}h) total: ${money(r.minShiftTotal)}`;
+VAT (${pct(r.vatRate)}): ${money(r.vat)}
+Total charge rate (inc VAT): ${money(r.totalVat)}/hr
+Minimum shift (${r.minShift}h): ${money(r.minShiftTotal)} ex VAT / ${money(r.minShiftTotalVat)} inc VAT`;
     copy(breakdown);
   });
 
@@ -307,6 +356,7 @@ Minimum shift (${r.minShift}h) total: ${money(r.minShiftTotal)}`;
     els.hoursPerWeek.value = DEFAULTS.hoursPerWeek;
     els.pensionPct.value = DEFAULTS.pensionPct;
     els.margin.value = DEFAULTS.margin.toFixed(2);
+    els.vatRate.value = DEFAULTS.vatRate;
     els.minShift.value = DEFAULTS.minShift;
     calc();
   });
